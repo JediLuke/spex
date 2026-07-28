@@ -16,7 +16,8 @@ SexySpex is a **behavior-driven development (BDD)** framework for **Elixir** tha
 - **GUI Testing**: Built-in helpers for **Scenic** applications and visual testing
 - **Error Log Detection**: Automatic failure on error logs - catches crashes even without assertions
 - **ExUnit Foundation**: Built on ExUnit for reliability with enhanced BDD features
-- **Explicit Context Handling**: Prevents accidental data loss with required `:ok` or `{:ok, context}` returns
+- **Explicit Context Handling**: Context is a `SexySpex.Context` struct threaded explicitly through every step; each step must return `{:ok, context}`, and returning anything else — including a freshly built map — fails loudly instead of silently losing data
+- **Reusable Givens**: Shared setup is just a plain function — `given_ MyApp.Givens.a_user_exists(context, role: :admin)`
 - **Gherkin-style Syntax**: Natural language scenarios for business stakeholders
 - **Test Automation**: Automated acceptance testing with continuous validation
 
@@ -97,6 +98,42 @@ mix spex --manual
 ```
 
 **Important**: Spex files can ONLY be run with `mix spex`, not `mix test`. This ensures proper compilation and application lifecycle management.
+
+### Reusable Givens
+
+Shared setup is a plain public function that takes the context (plus any
+arguments) and returns `{:ok, context}` — nothing to register, nothing to
+import:
+
+```elixir
+defmodule MyApp.Givens do
+  def a_user_exists(context, opts \\ []) do
+    {:ok, Map.put(context, :user, create_user(opts))}
+  end
+end
+```
+
+Call it from any spex, passing `context` explicitly — it is bound fresh at
+every call site:
+
+```elixir
+scenario "admin dashboard" do
+  given_ MyApp.Givens.a_user_exists(context, role: :admin)
+
+  then_ "admin sees the dashboard", context do
+    assert context.user.role == :admin
+    {:ok, context}
+  end
+end
+```
+
+Local (or imported) functions work the same way — `given_ a_user_exists(context)` —
+and zero-argument givens can be invoked by atom: `given_ :logged_in_user`.
+
+Because every step returns `{:ok, context}` and context is a `SexySpex.Context`
+struct, the framework catches both "step forgot to return context" and "step
+returned a fresh map instead of building on the context" at the exact step that
+went wrong.
 
 ### 3. See Beautiful Output
 

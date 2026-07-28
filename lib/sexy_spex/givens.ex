@@ -1,47 +1,34 @@
 defmodule SexySpex.Givens do
   @moduledoc """
-  Defines a module of shared, reusable givens.
+  Deprecated: shared givens are plain functions — no `use` required.
 
-  `use SexySpex.Givens` makes `register_given/3` available so the module
-  can register givens. Each registered given becomes a public function on
-  the module, callable from any spex module that does a normal Elixir
-  `import`.
+  A reusable given is any public function that takes the context (plus
+  optional arguments) and returns `{:ok, context}`:
 
-  ## Example
-
-      defmodule MyApp.SharedGivens do
-        use SexySpex.Givens
-
-        register_given :logged_in_user, context do
-          {:ok, Map.put(context, :user, %{id: 1, name: "Test"})}
-        end
-
-        register_given :empty_database, context do
-          MyApp.Repo.delete_all(MyApp.User)
-          {:ok, context}
+      defmodule MyApp.Givens do
+        def logged_in_user(context, opts \\\\ []) do
+          {:ok, Map.put(context, :user, create_user(opts))}
         end
       end
 
-  Use them in spex files via plain `import`:
+  Call it from any spex, passing context explicitly:
 
-      defmodule MyApp.UserSpex do
-        use SexySpex
-        import MyApp.SharedGivens
+      given_ MyApp.Givens.logged_in_user(context, role: :admin)
 
-        spex "user management" do
-          scenario "admin views users" do
-            given_ :logged_in_user
-            given_ :empty_database
+  Or `import MyApp.Givens` and use the atom form for zero-argument givens:
 
-            when_ "viewing users list", context do
-              {:ok, context}
-            end
-          end
-        end
-      end
+      given_ :logged_in_user
+
+  `use SexySpex.Givens` only imported the deprecated `register_given/3`
+  macro. Both will be removed in a future release.
   """
 
+  @deprecated_notice "use SexySpex.Givens is deprecated. Shared givens are plain functions — " <>
+                       "define def my_given(context), do: {:ok, context} in any module, no `use` required."
+
   defmacro __using__(_opts) do
+    IO.warn(@deprecated_notice, Macro.Env.stacktrace(__CALLER__))
+
     quote do
       import SexySpex.DSL, only: [register_given: 3]
     end

@@ -1,12 +1,12 @@
 defmodule SexySpex.GivensErrorSpex do
   use SexySpex
 
-  register_given :sets_flag, context do
+  def sets_flag(context) do
     {:ok, Map.put(context, :flag, :set)}
   end
 
   spex "Step return contract" do
-    scenario "registered given replaces context with returned value" do
+    scenario "given function replaces context with returned value" do
       given_ "set initial data", context do
         {:ok, Map.put(context, :initial, "data")}
       end
@@ -21,10 +21,6 @@ defmodule SexySpex.GivensErrorSpex do
     end
 
     scenario "step returning bare :ok raises" do
-      given_ "set initial data", context do
-        {:ok, Map.put(context, :initial, "data")}
-      end
-
       then_ "raises on :ok return", context do
         assert_raise ArgumentError, ~r/must return \{:ok, context\}/, fn ->
           SexySpex.Runtime.process_step_result(:ok, "demo step")
@@ -38,6 +34,16 @@ defmodule SexySpex.GivensErrorSpex do
       then_ "raises on garbage return", context do
         assert_raise ArgumentError, ~r/must return \{:ok, context\}/, fn ->
           SexySpex.Runtime.process_step_result({:error, "boom"}, "demo step")
+        end
+
+        {:ok, context}
+      end
+    end
+
+    scenario "step returning a fresh plain map raises" do
+      then_ "raises on plain map return", context do
+        assert_raise ArgumentError, ~r/returned a plain map/, fn ->
+          SexySpex.Runtime.process_step_result({:ok, %{user: "not the context"}}, "demo step")
         end
 
         {:ok, context}

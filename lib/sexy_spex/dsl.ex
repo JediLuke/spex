@@ -7,9 +7,11 @@ defmodule SexySpex.DSL do
 
   ## Step return contract
 
-  Every step block must return `{:ok, context}`. There is no implicit
-  pass-through and no map-merge magic — the value you return becomes the
-  context for the next step.
+  Every step block must return `{:ok, context}`, where `context` is the
+  `SexySpex.Context` the step received (possibly updated). There is no
+  implicit pass-through and no map-merge magic — the value you return becomes
+  the context for the next step, and returning anything else (including a
+  freshly built plain map) raises.
 
       given_ "user is logged in", context do
         user = create_user()
@@ -23,67 +25,54 @@ defmodule SexySpex.DSL do
 
   ## Reusable givens
 
-  Register a reusable given inside a spex module:
+  A reusable given is a plain public function that takes the context (plus any
+  arguments you like) and returns `{:ok, context}`. Nothing to register — any
+  module can hold them, and any spex can call them:
 
-      defmodule MyApp.UserSpex do
+      defmodule MyApp.Givens do
+        def a_user_exists(context, opts \\\\ []) do
+          {:ok, Map.put(context, :user, create_user(opts))}
+        end
+      end
+
+      defmodule MyApp.ProfileSpex do
         use SexySpex
 
-        register_given :logged_in_user, context do
-          user = create_user()
-          {:ok, Map.put(context, :user, user)}
-        end
-
-        spex "user dashboard" do
-          scenario "logged-in user sees dashboard" do
-            given_ :logged_in_user
+        spex "profile" do
+          scenario "admin sees dashboard" do
+            given_ MyApp.Givens.a_user_exists(context, role: :admin)
 
             then_ "user is set", context do
-              assert context.user
+              assert context.user.role == :admin
               {:ok, context}
             end
           end
         end
       end
 
-  Share givens across modules with a normal Elixir `import`:
+  Inside the parentheses, `context` always refers to the current context at
+  that step — the macro binds it fresh before the call, and you pass it
+  explicitly. Local (or imported) functions work the same way:
 
-      defmodule MyApp.SharedGivens do
-        use SexySpex.Givens
+      given_ a_user_exists(context)
 
-        register_given :logged_in_user, context do
-          {:ok, Map.put(context, :user, create_user())}
-        end
-      end
+  A zero-argument local or imported given can also be invoked by atom:
 
-      defmodule MyApp.ProfileSpex do
-        use SexySpex
-        import MyApp.SharedGivens
-
-        spex "profile" do
-          scenario "..." do
-            given_ :logged_in_user
-          end
-        end
-      end
+      given_ :logged_in_user   # calls logged_in_user(context)
   """
 
   @doc """
   Registers a reusable given by name.
 
-  Generates a public function `def name(context)` whose body is the block.
-  The block must return `{:ok, context}`.
+  Deprecated: `register_given/3` generates exactly `def name(context)` and adds
+  no capability over writing that function yourself. Define a plain function
+  instead — it works with `given_ :name` and `given_ name(context)` unchanged:
 
-  ## Examples
-
-      register_given :valid_user, context do
+      def valid_user(context) do
         {:ok, Map.put(context, :user, %{name: "Test"})}
       end
-
-      register_given :reset_database, context do
-        MyApp.Repo.delete_all(MyApp.User)
-        {:ok, context}
-      end
   """
+  @deprecated "Define a plain function instead — def name(context), do: ... — it works with given_ :name and given_ name(context) unchanged"
   defmacro register_given(name, context_var, do: block) when is_atom(name) do
     quote do
       def unquote(name)(unquote(context_var)) do
@@ -193,11 +182,7 @@ defmodule SexySpex.DSL do
 
       try do
         # Use internal variable name to avoid shadowing user's `context`
-        var!(spex_context) = case var!(exunit_context) do
-          ctx when is_map(ctx) -> ctx
-          ctx when is_list(ctx) -> Map.new(ctx)
-          _ -> %{}
-        end
+        var!(spex_context) = SexySpex.Context.new(var!(exunit_context))
         unquote(block)
         # Suppress "unused variable" warning for final step's assignment
         _ = var!(spex_context)
@@ -215,11 +200,7 @@ defmodule SexySpex.DSL do
       SexySpex.Reporter.start_scenario(unquote(name))
 
       try do
-        var!(spex_context) = case var!(exunit_context) do
-          ctx when is_map(ctx) -> ctx
-          ctx when is_list(ctx) -> Map.new(ctx)
-          _ -> %{}
-        end
+        var!(spex_context) = SexySpex.Context.new(var!(exunit_context))
         # Bind the user's context variable to spex_context
         unquote(context_var) = var!(spex_context)
         unquote(block)
@@ -236,9 +217,14 @@ defmodule SexySpex.DSL do
   @doc """
   Defines preconditions for a scenario.
 
-  Two forms:
+  Three forms:
 
-      # Invoke a registered given by atom
+      # Call a given function, passing context explicitly (plus any arguments).
+      # `context` is bound fresh at each call site.
+      given_ MyApp.Givens.a_user_exists(context, role: :admin)
+      given_ a_user_exists(context)
+
+      # Invoke a zero-argument local or imported given by atom
       given_ :logged_in_user
 
       # Inline given — block must return {:ok, context}
@@ -266,6 +252,46 @@ defmodule SexySpex.DSL do
     end
   end
 
+  defmacro given_({{:., _, _}, _, args} = call) when is_list(args) do
+    function_step("Given", call)
+  end
+
+  defmacro given_({name, _, args} = call) when is_atom(name) and is_list(args) do
+    function_step("Given", call)
+  end
+
+  # Expands `given_ Mod.fun(context, args)` / `given_ fun(context, args)`.
+  # Binds a fresh `context` in the caller's scope so the explicit argument
+  # always refers to the current context at this step, then evaluates the
+  # call as written and enforces the {:ok, context} contract on its result.
+  defp function_step(step_type, call) do
+    label = function_step_label(call)
+
+    quote do
+      SexySpex.Reporter.step(unquote(step_type), unquote(label))
+
+      var!(spex_context) =
+        SexySpex.StepExecutor.execute_step(
+          unquote(step_type),
+          unquote(label),
+          var!(spex_context),
+          fn step_context ->
+            var!(context) = step_context
+            _ = var!(context)
+            SexySpex.Runtime.process_step_result(unquote(call), unquote(label))
+          end
+        )
+    end
+  end
+
+  defp function_step_label({{:., _, [_module, fun]}, _, _args}) when is_atom(fun) do
+    humanize(fun)
+  end
+
+  defp function_step_label({fun, _, _args}) when is_atom(fun), do: humanize(fun)
+
+  defp humanize(fun), do: fun |> Atom.to_string() |> String.replace("_", " ")
+
   defmacro given_(description, do: block) do
     quote do
       SexySpex.Reporter.step("Given", unquote(description))
@@ -276,7 +302,8 @@ defmodule SexySpex.DSL do
           unquote(description),
           var!(spex_context),
           fn spex_ctx ->
-            unquote(block)
+            result = unquote(block)
+            SexySpex.Runtime.guard_discarded_context(result, unquote(description))
             spex_ctx
           end
         )
@@ -312,7 +339,8 @@ defmodule SexySpex.DSL do
           unquote(description),
           var!(spex_context),
           fn spex_ctx ->
-            unquote(block)
+            result = unquote(block)
+            SexySpex.Runtime.guard_discarded_context(result, unquote(description))
             spex_ctx
           end
         )
@@ -343,7 +371,9 @@ defmodule SexySpex.DSL do
       SexySpex.Reporter.step("Then", unquote(description))
 
       SexySpex.StepExecutor.execute_step("Then", unquote(description), fn ->
-        unquote(block)
+        result = unquote(block)
+        SexySpex.Runtime.guard_discarded_context(result, unquote(description))
+        result
       end)
     end
   end
@@ -377,7 +407,8 @@ defmodule SexySpex.DSL do
           unquote(description),
           var!(spex_context),
           fn spex_ctx ->
-            unquote(block)
+            result = unquote(block)
+            SexySpex.Runtime.guard_discarded_context(result, unquote(description))
             spex_ctx
           end
         )

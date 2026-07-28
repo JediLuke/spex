@@ -5,8 +5,8 @@ defmodule SexySpex.ImportedGivensSpex do
   use SexySpex
   import SexySpex.TestSharedGivens
 
-  # Also register a local given
-  register_given :local_data, context do
+  # A local given — just a plain function
+  def local_data(context) do
     {:ok, Map.put(context, :local, "from this module")}
   end
 

@@ -1,15 +1,16 @@
 defmodule SexySpex.GivensSpex do
   use SexySpex
 
-  register_given :test_user, context do
+  # Reusable givens are plain functions: context in, {:ok, context} out.
+  def test_user(context) do
     {:ok, Map.put(context, :user, %{name: "Test User", email: "test@example.com"})}
   end
 
-  register_given :with_timestamp, context do
+  def with_timestamp(context) do
     {:ok, Map.put(context, :timestamp, DateTime.utc_now())}
   end
 
-  register_given :admin_role, context do
+  def admin_role(context) do
     {:ok, Map.put(context, :role, :admin)}
   end
 
