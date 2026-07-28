@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-07-27
+
+### Added
+- **Reusable givens** — `SexySpex.Givens` with `register_given/3`. Shared givens
+  become public functions on the defining module and are pulled into a spex file
+  with a plain Elixir `import`.
+- **Boundary enforcement** — `boundary` dependency and the `Mix.Tasks.Compile.Spex`
+  compiler, so spex files are checked against public interfaces at compile time.
+  See `docs/BOUNDARY_ENFORCEMENT.md`.
+- **Stale spex runs** — `mix spex --stale` runs only spex files that changed or
+  that reference changed modules; `--force` resets the tracking manifest.
+- **JSONL failure output** — `mix spex --jsonl [PATH]` writes failures as JSONL
+  (defaults to `spex_failures.jsonl`) for machine consumption.
+- **Custom formatters** — `mix spex --formatter` to swap the ExUnit formatter.
+- **Error log crash detection** — spex runs surface crashes reported through the
+  error logger rather than silently passing.
+- `--trace` and `--slowest N` passthrough to ExUnit.
+
+### Changed
+- **BREAKING: context is passed as a function argument**, matching ExUnit style,
+  instead of being threaded implicitly. Step bodies now take an explicit
+  `context` argument and return `{:ok, context}`.
+- **Output is quiet by default.** The previous detailed Reporter output now
+  requires `--verbose`.
+
+### Fixed
+- Modifier keys use atoms rather than strings.
+
 ## [0.1.0] - 2024-07-06
 
 ### Added
