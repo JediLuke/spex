@@ -1,7 +1,7 @@
 defmodule SexySpex.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.2.0"
   @source_url "https://github.com/JediLuke/spex"
 
   def project do
@@ -77,7 +77,12 @@ defmodule SexySpex.MixProject do
       source_ref: "v#{@version}",
       extras: [
         "README.md",
+        "docs/GETTING_STARTED.md": [title: "Getting Started"],
+        "docs/HOW_TO_GUIDE.md": [title: "How-To Guide"],
+        "docs/SPEX_BY_EXAMPLE.md": [title: "Spex by Example"],
+        "docs/TECHNICAL_REFERENCE.md": [title: "Technical Reference"],
         "docs/BOUNDARY_ENFORCEMENT.md": [title: "Boundary Enforcement"],
+        "docs/TROUBLESHOOTING.md": [title: "Troubleshooting"],
         "CHANGELOG.md": [title: "Changelog"]
       ],
       groups_for_modules: [
