@@ -210,6 +210,29 @@ defmodule SexySpex.DSL do
     end
   end
 
+  defmacro scenario(name, context_var, do: block) do
+    quote do
+      SexySpex.Reporter.start_scenario(unquote(name))
+
+      try do
+        var!(spex_context) = case var!(exunit_context) do
+          ctx when is_map(ctx) -> ctx
+          ctx when is_list(ctx) -> Map.new(ctx)
+          _ -> %{}
+        end
+        # Bind the user's context variable to spex_context
+        unquote(context_var) = var!(spex_context)
+        unquote(block)
+        _ = var!(spex_context)
+        SexySpex.Reporter.scenario_passed(unquote(name))
+      rescue
+        error ->
+          SexySpex.Reporter.scenario_failed(unquote(name), error, __STACKTRACE__)
+          reraise error, __STACKTRACE__
+      end
+    end
+  end
+
   @doc """
   Defines preconditions for a scenario.
 
@@ -243,6 +266,23 @@ defmodule SexySpex.DSL do
     end
   end
 
+  defmacro given_(description, do: block) do
+    quote do
+      SexySpex.Reporter.step("Given", unquote(description))
+
+      var!(spex_context) =
+        SexySpex.StepExecutor.execute_step(
+          "Given",
+          unquote(description),
+          var!(spex_context),
+          fn spex_ctx ->
+            unquote(block)
+            spex_ctx
+          end
+        )
+    end
+  end
+
   defmacro given_(description, context_var, do: block) do
     quote do
       SexySpex.Reporter.step("Given", unquote(description))
@@ -262,6 +302,23 @@ defmodule SexySpex.DSL do
   @doc """
   Defines the action being tested. Block must return `{:ok, context}`.
   """
+  defmacro when_(description, do: block) do
+    quote do
+      SexySpex.Reporter.step("When", unquote(description))
+
+      var!(spex_context) =
+        SexySpex.StepExecutor.execute_step(
+          "When",
+          unquote(description),
+          var!(spex_context),
+          fn spex_ctx ->
+            unquote(block)
+            spex_ctx
+          end
+        )
+    end
+  end
+
   defmacro when_(description, context_var, do: block) do
     quote do
       SexySpex.Reporter.step("When", unquote(description))
@@ -281,6 +338,16 @@ defmodule SexySpex.DSL do
   @doc """
   Defines the expected outcome. Block must return `{:ok, context}`.
   """
+  defmacro then_(description, do: block) do
+    quote do
+      SexySpex.Reporter.step("Then", unquote(description))
+
+      SexySpex.StepExecutor.execute_step("Then", unquote(description), fn ->
+        unquote(block)
+      end)
+    end
+  end
+
   defmacro then_(description, context_var, do: block) do
     quote do
       SexySpex.Reporter.step("Then", unquote(description))
@@ -300,6 +367,23 @@ defmodule SexySpex.DSL do
   @doc """
   Defines additional context or cleanup. Block must return `{:ok, context}`.
   """
+  defmacro and_(description, do: block) do
+    quote do
+      SexySpex.Reporter.step("And", unquote(description))
+
+      var!(spex_context) =
+        SexySpex.StepExecutor.execute_step(
+          "And",
+          unquote(description),
+          var!(spex_context),
+          fn spex_ctx ->
+            unquote(block)
+            spex_ctx
+          end
+        )
+    end
+  end
+
   defmacro and_(description, context_var, do: block) do
     quote do
       SexySpex.Reporter.step("And", unquote(description))
