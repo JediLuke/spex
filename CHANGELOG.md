@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`SexySpex.Context`** — the context threaded through steps is now a struct.
+  It is an *open* struct (user data lives directly on it, all map functions and
+  `context[:key]` access work unchanged), so existing spex files keep working.
+  The struct acts as a marker: a step that returns a freshly built plain map —
+  which would silently discard everything earlier steps put in the context —
+  now fails at that exact step with a targeted error.
+- **Function-call givens** — reusable givens are plain public functions taking
+  the context (plus any arguments) and returning `{:ok, context}`:
+
+  ```elixir
+  given_ MyApp.Givens.a_user_exists(context, role: :admin)
+  given_ a_user_exists(context)
+  ```
+
+  `context` is passed explicitly and bound fresh at every call site. No
+  registration, no import required, arguments supported. The atom form
+  (`given_ :logged_in_user`) still works for zero-argument local/imported
+  givens.
+- Bare (side-effect) step forms now raise if their block returns
+  `{:ok, %SexySpex.Context{}}` — that return value is discarded by design, so
+  it almost certainly indicates a context update written in the wrong form.
+
+### Deprecated
+- **`register_given/3`** — it generated exactly `def name(context)` and added
+  no capability over writing that function yourself. Define a plain function
+  instead; both `given_ :name` and `given_ name(context)` work with it
+  unchanged.
+- **`use SexySpex.Givens`** — shared givens are plain functions in any module;
+  there is nothing left to `use`.
+
 ## [0.2.1] - 2026-07-27
 
 ### Fixed
