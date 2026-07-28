@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-07-27
+
+### Fixed
+- **Restored the pre-0.2.0 step syntax.** 0.2.0 replaced the implicit-context
+  macros with explicit-context forms and removed the originals, breaking every
+  project that had not migrated. Both forms now coexist — they are distinct
+  arities, so no call site is ambiguous:
+
+  | pre-0.2.0 (restored) | 0.2.0 (still works) |
+  |---|---|
+  | `scenario "x", context do` | `scenario "x" do` |
+  | `given_ "y" do … end` | `given_ "y", context do … {:ok, ctx} end` |
+  | same for `when_`, `and_`, `then_` | same for `when_`, `and_`, `then_` |
+
+  Implicit-context steps run their block for side effects and pass context
+  through unchanged; they are not required to return `{:ok, context}`.
+
+  If you are on 0.2.0, upgrade to 0.2.1 — there is no reason to stay.
+
+### Added
+- `test/spex/legacy_syntax_spex.exs` pinning both syntaxes, so the old forms
+  cannot be dropped again without a failing test.
+
 ## [0.2.0] - 2026-07-27
 
 ### Added
