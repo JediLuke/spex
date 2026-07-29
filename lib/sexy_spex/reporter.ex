@@ -52,13 +52,19 @@ defmodule SexySpex.Reporter do
     Process.put(@state_key, %{state | steps: state.steps ++ [step]})
   end
 
+  # NOTE: this runs while REPORTING a failure — it must never raise, or it
+  # replaces the real assertion error with its own crash. When the failure
+  # fires before any scenario initialised step state, there is nothing to mark.
   defp mark_last_step_failed do
     state = Process.get(@state_key, %{})
-    case state.steps do
-      [] -> :ok
+
+    case Map.get(state, :steps, []) do
+      [] ->
+        :ok
+
       steps ->
         updated = List.update_at(steps, -1, &Map.put(&1, :status, "failed"))
-        Process.put(@state_key, %{state | steps: updated})
+        Process.put(@state_key, Map.put(state, :steps, updated))
     end
   end
 
